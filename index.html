@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Bus Ticket Management System</title>
+<meta name="claude:search" content="A web version of a bus ticket management system. Users view buses, pick seats on a seat map, book tickets with automatic child and senior fare discounts, cancel tickets with an 80% refund, and an admin panel shows all bookings and money collected. Resembles a bus booking site.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f1ea;--card:#fff;--ink:#1b2433;--mute:#5b6577;--line:#d9d3c4;--acc:#0f6d63;--accT:#fff;--warn:#b3261e;--seat:#e7efe9;--taken:#c9ccd3;--sel:#f5a623;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1b2d;--card:#17283f;--ink:#e8ecf2;--mute:#9aa7bb;--line:#2a3a52;--acc:#2bb3a3;--accT:#06231f;--warn:#ff8a80;--seat:#1f3a3a;--taken:#3a4658;--sel:#f5a623;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1b2d;--card:#17283f;--ink:#e8ecf2;--mute:#9aa7bb;--line:#2a3a52;--acc:#2bb3a3;--accT:#06231f;--warn:#ff8a80;--seat:#1f3a3a;--taken:#3a4658;--sel:#f5a623;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:20px 16px 8px;max-width:960px;margin:auto}
+h1{margin:0;font-size:1.6rem}header p{margin:2px 0 0;color:var(--mute)}
+nav{display:flex;gap:8px;flex-wrap:wrap;max-width:960px;margin:12px auto;padding:0 16px}
+nav button{padding:9px 16px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;cursor:pointer;font:inherit}
+nav button.on{background:var(--acc);color:var(--accT);border-color:var(--acc)}
+main{max-width:960px;margin:auto;padding:0 16px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.bus h3{margin:0 0 4px}.mute{color:var(--mute);font-size:.9rem}.big{font-size:1.3rem;font-weight:700}
+button.p,button.s{padding:9px 16px;border-radius:8px;border:1px solid var(--acc);cursor:pointer;font:inherit}
+button.p{background:var(--acc);color:var(--accT)}button.s{background:transparent;color:var(--acc)}
+input,select{padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;width:100%}
+label{display:block;font-size:.85rem;color:var(--mute);margin:8px 0 3px}
+.seats{display:grid;grid-template-columns:repeat(5,52px);gap:8px;justify-content:center;margin:12px 0}
+.seat{height:44px;border-radius:8px;border:1px solid var(--line);background:var(--seat);color:var(--ink);cursor:pointer;font:inherit}
+.seat.t{background:var(--taken);color:var(--mute);cursor:not-allowed;text-decoration:line-through}
+.seat.sel{background:var(--sel);color:#1b2433;font-weight:700}
+.legend span{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:middle;margin:0 4px 0 12px;border:1px solid var(--line)}
+.msg{padding:10px 14px;border-radius:8px;margin:10px 0;background:var(--seat)}.msg.err{color:var(--warn);border:1px solid var(--warn);background:transparent}
+.ticket{border:2px dashed var(--acc);border-radius:12px;padding:12px 16px;margin:10px 0}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:640px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);font-size:.9rem}
+.cancelled{color:var(--warn)}.row2{display:grid;grid-template-columns:1fr 100px;gap:10px}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;overflow-x:auto;font-size:.8rem;margin:0}
+</style></head><body>
+<header><h1>🚌 Bus Ticket Management System</h1><p>Browse buses, choose seats, book and cancel tickets.</p></header>
+<nav id="nav"></nav><main id="main"></main>
+<script>
+const PASS="admin123";
+const buses=[{no:"KHI-101",route:"Karachi to Lahore",seats:40,fare:3500},{no:"KHI-202",route:"Karachi to Islamabad",seats:30,fare:4500},{no:"LHR-303",route:"Lahore to Islamabad",seats:25,fare:1500}];
+let S={bookings:[],nextId:1001,log:[]};
+try{const r=localStorage.getItem("bts");if(r)S=JSON.parse(r)}catch(e){}
+function save(){try{localStorage.setItem("bts",JSON.stringify(S))}catch(e){}}
+const $=s=>document.querySelector(s);
+const taken=(b,n)=>S.bookings.some(x=>x.bus===b&&x.seat===n&&x.active);
+const free=b=>buses[b].seats-S.bookings.filter(x=>x.bus===b&&x.active).length;
+const rs=n=>"Rs. "+Math.round(n*100)/100;
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let tab="buses",selBus=0,picked=[],admin=false,tries=0,out="";
+const tabs=[["buses","Buses"],["book","Book Ticket"],["cancel","Cancel Ticket"],["admin","Admin"]];
+function render(){
+ $("#nav").innerHTML=tabs.map(t=>`<button class="${tab===t[0]?"on":""}" onclick="tab='${t[0]}';out='';render()">${t[1]}</button>`).join("");
+ $("#main").innerHTML=({buses:vBuses,book:vBook,cancel:vCancel,admin:vAdmin})[tab]();
+}
+function vBuses(){return `<div class="grid">`+buses.map((b,i)=>`<div class="card bus"><h3>${b.no}</h3><div>${b.route}</div><div class="big">${rs(b.fare)} <span class="mute">per seat</span></div><div class="mute">${free(i)} of ${b.seats} seats available</div><p><button class="p" onclick="selBus=${i};picked=[];tab='book';out='';render()">Book seats</button></p></div>`).join("")+`</div>
+<div class="card"><b>Fare rules</b><div class="mute">Children under 12 pay 50%. Senior citizens (60+) get 20% off. Cancelling refunds 80% of the fare.</div></div>`}
+function vBook(){
+ const b=buses[selBus];
+ let h=`<div class="card"><label>Choose bus</label><select onchange="selBus=+this.value;picked=[];out='';render()">${buses.map((x,i)=>`<option value="${i}" ${i===selBus?"selected":""}>${x.no} · ${x.route} · ${rs(x.fare)}</option>`).join("")}</select>
+ <p class="mute">${free(selBus)} of ${b.seats} seats available. Tap seats to select them.</p>
+ <div class="legend mute"><span style="background:var(--seat)"></span>Free<span style="background:var(--sel)"></span>Selected<span style="background:var(--taken)"></span>Booked</div><div class="seats">`;
+ for(let n=1;n<=b.seats;n++){const t=taken(selBus,n),s=picked.includes(n);h+=`<button class="seat ${t?"t":s?"sel":""}" ${t?"disabled":""} onclick="tog(${n})">${n}</button>`}
+ h+=`</div></div>`;
+ if(picked.length){h+=`<div class="card"><b>Passenger details</b>`+picked.map(n=>`<div class="row2"><div><label>Seat ${n} · name</label><input id="n${n}" placeholder="Full name"></div><div><label>Age</label><input id="a${n}" type="number" min="1" max="120"></div></div>`).join("")+`<p><button class="p" onclick="book()">Book ${picked.length} ticket(s)</button></p></div>`}
+ return h+out}
+function tog(n){picked=picked.includes(n)?picked.filter(x=>x!==n):[...picked,n].sort((a,b)=>a-b);const keep={};picked.forEach(p=>{const a=$("#n"+p),g=$("#a"+p);if(a)keep[p]=[a.value,g.value]});render();Object.keys(keep).forEach(p=>{$("#n"+p).value=keep[p][0];$("#a"+p).value=keep[p][1]})}
+function book(){
+ const b=buses[selBus],rows=[];
+ for(const n of picked){const name=$("#n"+n).value.trim(),age=parseInt($("#a"+n).value,10);
+  if(!name||!(age>=1&&age<=120)){out=`<div class="msg err">Seat ${n}: enter a name and a valid age (1 to 120).</div>`;save();const k=picked.map(p=>[$("#n"+p).value,$("#a"+p).value]);render();picked.forEach((p,i)=>{$("#n"+p).value=k[i][0];$("#a"+p).value=k[i][1]});return}
+  if(taken(selBus,n)){out=`<div class="msg err">Seat ${n} was just booked. Choose another.</div>`;picked=picked.filter(x=>x!==n);render();return}
+  let fare=b.fare,note="";if(age<12){fare/=2;note="Child discount (50%)"}else if(age>=60){fare*=.8;note="Senior discount (20%)"}
+  rows.push({id:S.nextId++,bus:selBus,seat:n,name,age,fare,active:true,note})}
+ let total=0,h=`<div class="msg">Booking confirmed.</div>`;
+ rows.forEach(r=>{S.bookings.push(r);S.log.push(`BOOKED | ID: ${r.id} | Passenger: ${r.name} | Age: ${r.age} | Bus: ${b.no} | Route: ${b.route} | Seat: ${r.seat} | Fare: ${r.fare}`);total+=r.fare;
+  h+=`<div class="ticket"><b>Ticket · Booking ID ${r.id}</b><br>${esc(r.name)} (age ${r.age})<br>${b.no} · ${b.route}<br>Seat ${r.seat} · ${rs(r.fare)} ${r.note?`<span class="mute">(${r.note})</span>`:""}</div>`});
+ h+=`<div class="card"><b>Total fare for ${rows.length} ticket(s): ${rs(total)}</b><div class="mute">Keep your booking ID(s) to cancel later.</div></div>`;
+ save();picked=[];out=h;render()}
+function vCancel(){return `<div class="card"><label>Booking ID</label><input id="cid" type="number" placeholder="e.g. 1001"><p><button class="p" onclick="cancel()">Cancel ticket</button></p>${out}</div>`}
+function cancel(){
+ const id=parseInt($("#cid").value,10),r=S.bookings.find(x=>x.id===id);
+ if(!r)out=`<div class="msg err">Booking ID not found.</div>`;
+ else if(!r.active)out=`<div class="msg err">This ticket is already cancelled.</div>`;
+ else{r.active=false;const b=buses[r.bus];S.log.push(`CANCELLED | ID: ${r.id} | Passenger: ${r.name} | Age: ${r.age} | Bus: ${b.no} | Route: ${b.route} | Seat: ${r.seat} | Fare: ${r.fare}`);save();out=`<div class="msg">Ticket ${id} cancelled. Refund (80% of fare): <b>${rs(r.fare*.8)}</b></div>`}
+ render()}
+function vAdmin(){
+ if(!admin)return `<div class="card"><label>Admin password</label><input id="pw" type="password" placeholder="Password"><p><button class="p" onclick="login()">Log in</button></p>${out}<div class="mute">Demo password: admin123 (3 attempts).</div></div>`;
+ let total=0;const per=buses.map((b,i)=>{const a=S.bookings.filter(x=>x.bus===i&&x.active),m=a.reduce((s,x)=>s+x.fare,0);total+=m;return `<div class="card bus"><h3>${b.no}</h3><div class="mute">${b.route}</div><div>Booked seats: ${a.length?a.map(x=>x.seat).sort((p,q)=>p-q).join(", "):"none"}</div><div>${a.length} of ${b.seats} booked</div><div class="big">${rs(m)}</div></div>`}).join("");
+ return `<div class="card"><div class="mute">Total money collected (active bookings only)</div><div class="big">${rs(total)}</div><button class="s" onclick="admin=false;tries=0;render()">Log out</button> <button class="s" onclick="resetAll()">Reset all data</button>${out}</div><div class="grid">${per}</div>
+ <div class="card"><b>All bookings</b><div class="scroll"><table><tr><th>ID</th><th>Passenger</th><th>Age</th><th>Bus</th><th>Seat</th><th>Fare</th><th>Status</th></tr>${S.bookings.map(x=>`<tr><td>${x.id}</td><td>${esc(x.name)}</td><td>${x.age}</td><td>${buses[x.bus].no}</td><td>${x.seat}</td><td>${rs(x.fare)}</td><td class="${x.active?"":"cancelled"}">${x.active?"Booked":"Cancelled"}</td></tr>`).join("")||`<tr><td colspan="7">No bookings yet.</td></tr>`}</table></div></div>
+ <div class="card"><b>Record log (like record.txt)</b><pre>${esc(S.log.join("\n")||"No records yet.")}</pre></div>`}
+function login(){if(tries>=3)return;if($("#pw").value===PASS){admin=true;out=""}else{tries++;out=tries>=3?`<div class="msg err">Too many wrong attempts. Reload the page to try again.</div>`:`<div class="msg err">Wrong password (${tries} of 3).</div>`}render()}
+function resetAll(){if(out.includes("rsure")){S={bookings:[],nextId:1001,log:[]};save();out=""}else out=`<div class="msg err rsure">Press “Reset all data” again to confirm. This deletes every booking.</div>`;render()}
+render();
+</script></body></html>
